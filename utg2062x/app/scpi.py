@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass, field
 import ipaddress
+import math
 import re
 
 
@@ -15,7 +16,15 @@ class Channel:
     function: str = "SIN"
     frequency_hz: float = 1_000.0
     amplitude_vpp: float = 1.0
+    amplitude_unit: str = "VPP"
+    load_ohms: float = 50.0
     offset_v: float = 0.0
+    sweep_type: str = "STEP"
+    sweep_start_hz: float = 1_000.0
+    sweep_stop_hz: float = 2_000.0
+    sweep_steps: int = 2
+    sweep_hold_s: float = 1.0
+    sweep_index: int = 0
 
 
 @dataclass
@@ -117,7 +126,7 @@ class Utg2062x:
         if header in {"SYST:COMM:LAN:APPL", "SYSTEM:COMMUNICATE:LAN:APPLY"}:
             return None
 
-        match = re.fullmatch(r"CHAN(?:NEL)?([12]):(OUTP(?:UT)?|MODE|BASE:FUNC(?:TION)?|BASE:FREQ(?:UENCY)?|BASE:AMPL(?:ITUDE)?|BASE:OFFS(?:ET)?)(\?)?", header)
+        match = re.fullmatch(r"CHAN(?:NEL)?([12]):(.+?)(\?)?", header)
         if match:
             channel = self.channels[int(match.group(1))]
             key, query = match.group(2), match.group(3)
@@ -126,19 +135,70 @@ class Utg2062x:
         return self._unknown(command)
 
     def _channel_command(self, channel: Channel, key: str, query: bool, value: str, command: str) -> str | None:
+        if key in {"AMPL:UNIT", "AMPLITUDE:UNIT"}:
+            if query:
+                return channel.amplitude_unit
+            if value not in {"VPP", "VRMS", "DBM"}:
+                return self._invalid_parameter(command)
+            channel.amplitude_unit = value
+            return None
+        if key == "LOAD":
+            if query:
+                return self._format_real(channel.load_ohms)
+            load = self._parse_load(value)
+            if load is None:
+                return self._invalid_parameter(command)
+            channel.load_ohms = load
+            return None
+        if key in {"SWE:TYPE", "SWEEP:TYPE"}:
+            if query:
+                return channel.sweep_type
+            if value not in {"LIN", "LINE", "LOG", "STEP"}:
+                return self._invalid_parameter(command)
+            channel.sweep_type = {"LINE": "LIN"}.get(value, value)
+            channel.sweep_index = 0
+            return None
+        if key in {"SWE:FREQ:STAR", "SWEEP:FREQUENCY:START"}:
+            return self._set_sweep_real(channel, "sweep_start_hz", query, value, command, 1e-6, 60e6)
+        if key in {"SWE:FREQ:STOP", "SWEEP:FREQUENCY:STOP"}:
+            return self._set_sweep_real(channel, "sweep_stop_hz", query, value, command, 1e-6, 60e6)
+        if key in {"SWE:STEPS", "SWEEP:STEPS"}:
+            if query:
+                return str(channel.sweep_steps)
+            try:
+                steps = int(value)
+            except ValueError:
+                return self._invalid_parameter(command)
+            if not 1 <= steps <= 100_000:
+                self.errors.append((-222, "Data out of range"))
+                return None
+            channel.sweep_steps = steps
+            channel.sweep_index = 0
+            return None
+        if key in {"SWE:HOLD", "SWEEP:HOLD"}:
+            return self._set_sweep_real(channel, "sweep_hold_s", query, value, command, 0.0, 500.0)
+        if key in {"SWE:TRIG", "SWEEP:TRIGGER"}:
+            if query:
+                return self._unknown(command)
+            return self._trigger_step_sweep(channel, command)
+
         attributes = {
             "OUTP": ("output", lambda x: "1" if x else "0"),
             "OUTPUT": ("output", lambda x: "1" if x else "0"),
             "MODE": ("mode", str),
             "BASE:FUNC": ("function", str),
             "BASE:FUNCTION": ("function", str),
+            "BASE:WAV": ("function", str),
+            "BASE:WAVE": ("function", str),
             "BASE:FREQ": ("frequency_hz", self._format_real),
             "BASE:FREQUENCY": ("frequency_hz", self._format_real),
-            "BASE:AMPL": ("amplitude_vpp", self._format_real),
-            "BASE:AMPLITUDE": ("amplitude_vpp", self._format_real),
+            "BASE:AMPL": ("amplitude_vpp", lambda _: self._format_amplitude(channel)),
+            "BASE:AMPLITUDE": ("amplitude_vpp", lambda _: self._format_amplitude(channel)),
             "BASE:OFFS": ("offset_v", self._format_real),
             "BASE:OFFSET": ("offset_v", self._format_real),
         }
+        if key not in attributes:
+            return self._unknown(command)
         attr, format_value = attributes[key]
         if query:
             return format_value(getattr(channel, attr))
@@ -152,17 +212,20 @@ class Utg2062x:
             if value not in modes:
                 return self._invalid_parameter(command)
             channel.mode = {"CONTINUE": "CONT", "MODULATION": "MOD", "SWEEP": "SWE", "BURST": "BURS"}.get(value, value)
+            if channel.mode == "SWE":
+                channel.sweep_index = 0
         elif attr == "function":
             functions = {"SIN", "SINE", "SQU", "SQUARE", "RAMP", "PULSE", "NOISE", "ARB"}
             if value not in functions:
                 return self._invalid_parameter(command)
             channel.function = {"SINE": "SIN", "SQUARE": "SQU"}.get(value, value)
         else:
-            try:
-                numeric = float(value.rstrip("HZV"))
-            except ValueError:
+            numeric = self._parse_real(value)
+            if numeric is None:
                 return self._invalid_parameter(command)
-            if not self._in_range(attr, numeric):
+            if attr == "amplitude_vpp":
+                numeric = self._amplitude_to_vpp(channel, numeric)
+            if not (self._amplitude_in_range(channel, numeric) if attr == "amplitude_vpp" else self._in_range(attr, numeric)):
                 self.errors.append((-222, "Data out of range"))
                 return None
             setattr(channel, attr, numeric)
@@ -172,11 +235,73 @@ class Utg2062x:
     def _in_range(attr: str, value: float) -> bool:
         ranges = {
             "frequency_hz": (1e-6, 60e6),
-            "amplitude_vpp": (0.002, 20.0),
             "offset_v": (-10.0, 10.0),
         }
         low, high = ranges[attr]
         return low <= value <= high
+
+    @staticmethod
+    def _parse_real(value: str) -> float | None:
+        try:
+            return float(value.upper().replace("HZ", "").replace("V", "").strip())
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _parse_load(value: str) -> float | None:
+        if value in {"HIGHZ", "HIGH", "INF", "INFINITE"}:
+            return 1_000_000.0
+        load = Utg2062x._parse_real(value)
+        return load if load is not None and 1.0 <= load <= 1_000_000.0 else None
+
+    @staticmethod
+    def _amplitude_in_range(channel: Channel, value_vpp: float) -> bool:
+        maximum_vpp = min(20.0, channel.load_ohms * 20.0 / (50.0 + channel.load_ohms))
+        return 0.002 <= value_vpp <= maximum_vpp
+
+    @staticmethod
+    def _amplitude_to_vpp(channel: Channel, value: float) -> float:
+        if channel.amplitude_unit == "VPP":
+            return value
+        if channel.amplitude_unit == "VRMS":
+            return value * 2.0 * math.sqrt(2.0)
+        return math.sqrt(0.001 * 10.0 ** (value / 10.0) * channel.load_ohms) * 2.0 * math.sqrt(2.0)
+
+    @staticmethod
+    def _format_amplitude(channel: Channel) -> str:
+        if channel.amplitude_unit == "VPP":
+            value = channel.amplitude_vpp
+        elif channel.amplitude_unit == "VRMS":
+            value = channel.amplitude_vpp / (2.0 * math.sqrt(2.0))
+        else:
+            watts = (channel.amplitude_vpp / (2.0 * math.sqrt(2.0))) ** 2 / channel.load_ohms
+            value = 10.0 * math.log10(watts / 0.001)
+        return Utg2062x._format_real(value)
+
+    def _set_sweep_real(self, channel: Channel, attribute: str, query: bool, value: str, command: str, minimum: float, maximum: float) -> str | None:
+        if query:
+            return self._format_real(getattr(channel, attribute))
+        numeric = self._parse_real(value)
+        if numeric is None:
+            return self._invalid_parameter(command)
+        if not minimum <= numeric <= maximum:
+            self.errors.append((-222, "Data out of range"))
+            return None
+        setattr(channel, attribute, numeric)
+        channel.sweep_index = 0
+        return None
+
+    def _trigger_step_sweep(self, channel: Channel, command: str) -> None:
+        if channel.mode != "SWE" or channel.sweep_type != "STEP":
+            self.errors.append((-221, f"Settings conflict; {command}"))
+            return None
+        if channel.sweep_steps == 1:
+            channel.frequency_hz = channel.sweep_start_hz
+        else:
+            step_hz = (channel.sweep_stop_hz - channel.sweep_start_hz) / (channel.sweep_steps - 1)
+            channel.frequency_hz = channel.sweep_start_hz + step_hz * channel.sweep_index
+        channel.sweep_index = (channel.sweep_index + 1) % channel.sweep_steps
+        return None
 
     def _set_ip(self, attribute: str, value: str, command: str) -> None:
         try:

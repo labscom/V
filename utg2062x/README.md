@@ -12,6 +12,7 @@ TCPIP0::10.77.101.21::inst0::INSTR
 - `*IDN?`, `*RST`, `*CLS`, `*OPC?`, `*ESR?`, `*STB?`, `SYST:ERR?`.
 - Instrument LAN identity/configuration queries and setters.
 - Channel 1/2 output, mode, base waveform function, frequency, amplitude, and offset.
+- 50 ohm/high-impedance load selection, Vpp/Vrms/dBm amplitude units, and manual step sweeps.
 - SCPI and connection activity logged to `logs/utg2062x.log` with rotation.
 
 This is a foundation, not yet a complete model of the physical instrument. We will expand it from captured UTG2062X exchanges and test-stand requirements.
@@ -53,6 +54,18 @@ The project-local Windows environment has PyVISA installed at `.venv`. Use the r
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+## CW step-sweep test
+
+This tool sets a sine CW signal at a constant Vrms level, manually advances the UTG step sweep, and prints CSV `frequency_hz,level_vrms` rows as the test runs:
+
+```powershell
+.\.venv\Scripts\python.exe .\tools\cw_step_sweep_test.py `
+  --load 50 --start-hz 1000000 --stop-hz 5000000 --step-hz 1000000 `
+  --dwell-s 0.5 --level-vrms 1
+```
+
+Use `--load highz` to simulate the instrument's 1 Mohm high-impedance setting.
 
 ## Project layout
 
