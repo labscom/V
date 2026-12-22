@@ -23,9 +23,9 @@ docker compose up --build -d
 docker compose logs -f
 ```
 
-The service receives the stable container IP `10.77.101.21`. Route the workstation to `10.77.101.0/24` through the Linux Docker host. Do not publish only port 5025: the VISA `::inst0::INSTR` resource uses VXI-11 and requires TCP RPC port mapper port `111` plus the VXI-11 service port `11111`.
+The service receives the stable virtual-instrument IP `172.24.128.21`. Route the workstation to `172.24.128.0/25` through the Linux host at `192.168.32.197`. Do not publish only port 5025: the VISA `::inst0::INSTR` resource uses VXI-11 and requires TCP RPC port mapper port `111` plus the VXI-11 service port `11111`.
 
-The container binds port `111` internally, so start it normally; do not configure Docker port publishing or host networking.
+The Linux host owns the `/32` virtual-instrument IP and the container uses host networking. This is intentional: it allows every emulator to bind its own address and VXI-11 RPC port `111`, while retaining the address for a future physical replacement. Do not expose or remap the ports.
 
 ## PyVISA smoke test
 
@@ -34,12 +34,18 @@ Run this from a Windows workstation with NI-VISA installed:
 ```python
 import pyvisa
 
-rm = pyvisa.ResourceManager()
-generator = rm.open_resource("TCPIP0::10.77.101.21::inst0::INSTR")
+rm = pyvisa.ResourceManager(r"C:\Windows\System32\nivisa64.dll")
+generator = rm.open_resource("TCPIP0::172.24.128.21::inst0::INSTR")
 print(generator.query("*IDN?"))
 generator.write("CHAN1:OUTP ON")
 print(generator.query("CHAN1:OUTP?"))
 generator.close()
+```
+
+The project-local Windows environment has PyVISA installed at `.venv`. Use the ready-made smoke test once the emulator is deployed:
+
+```powershell
+.\.venv\Scripts\python.exe .\tools\visa_smoke_test.py
 ```
 
 ## Run tests

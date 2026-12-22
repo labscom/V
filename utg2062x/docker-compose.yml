@@ -3,17 +3,11 @@ services:
     build: .
     container_name: virtual-utg2062x
     restart: unless-stopped
-    networks:
-      virtual-instruments:
-        ipv4_address: 10.77.101.21
+    network_mode: host
+    command:
+      - --bind
+      - 172.24.128.21
+      - --instrument-ip
+      - 172.24.128.21
     volumes:
       - ./logs:/var/log/utg2062x
-
-networks:
-  virtual-instruments:
-    name: virtual-instruments
-    driver: bridge
-    ipam:
-      config:
-        - subnet: 10.77.101.0/24
-          gateway: 10.77.101.1
