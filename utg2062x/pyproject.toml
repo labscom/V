@@ -1,0 +1,9 @@
+[project]
+name = "virtual-utg2062x"
+version = "0.1.0"
+description = "Headless VXI-11/SCPI emulator for the UNI-T UTG2062X"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+utg2062x-emulator = "app.main:main"
