@@ -1,7 +1,9 @@
 import asyncio
+import json
 import struct
 import unittest
 
+from app.http import start_http_server
 from app.rpc import (
     AUTH_NONE,
     PMAP_GETPORT,
@@ -103,5 +105,26 @@ class RpcTests(unittest.TestCase):
                 for server in servers:
                     server.close()
                     await server.wait_closed()
+
+        asyncio.run(scenario())
+
+    def test_front_panel_status_endpoint(self) -> None:
+        async def scenario() -> None:
+            instrument = Utg2062x(ip_address="172.24.128.21")
+            instrument.handle("CHAN1:BASE:FREQ 2500000")
+            server = await start_http_server(instrument, "127.0.0.1", 32113)
+            try:
+                reader, writer = await asyncio.open_connection("127.0.0.1", 32113)
+                writer.write(b"GET /api/status HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                await writer.drain()
+                response = await reader.read()
+                writer.close()
+                await writer.wait_closed()
+                headers, body = response.split(b"\r\n\r\n", 1)
+                self.assertIn(b"200 OK", headers)
+                self.assertEqual(json.loads(body)["channels"]["1"]["frequency_hz"], 2_500_000.0)
+            finally:
+                server.close()
+                await server.wait_closed()
 
         asyncio.run(scenario())

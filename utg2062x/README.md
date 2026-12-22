@@ -14,6 +14,7 @@ TCPIP0::10.77.101.21::inst0::INSTR
 - Channel 1/2 output, mode, base waveform function, frequency, amplitude, and offset.
 - 50 ohm/high-impedance load selection, Vpp/Vrms/dBm amplitude units, and manual step sweeps.
 - SCPI and connection activity logged to `logs/utg2062x.log` with rotation.
+- Read-only virtual front panel at `http://172.24.128.21:8080/`, updated once per second from the same SCPI state.
 
 This is a foundation, not yet a complete model of the physical instrument. We will expand it from captured UTG2062X exchanges and test-stand requirements.
 
@@ -27,6 +28,8 @@ docker compose logs -f
 The service receives the stable virtual-instrument IP `172.24.128.21`. Route the workstation to `172.24.128.0/25` through the Linux host at `192.168.32.197`. Do not publish only port 5025: the VISA `::inst0::INSTR` resource uses VXI-11 and requires TCP RPC port mapper port `111` plus the VXI-11 service port `11111`.
 
 The Linux host owns the `/32` virtual-instrument IP and the container uses host networking. This is intentional: it allows every emulator to bind its own address and VXI-11 RPC port `111`, while retaining the address for a future physical replacement. Do not expose or remap the ports.
+
+Open `http://172.24.128.21:8080/` from the workstation while the emulator is running. The panel reflects SCPI writes immediately: in the CW step-sweep test the displayed frequency advances at each step. A failed status poll changes the display to `OFFLINE`; it does not affect VXI-11.
 
 ## PyVISA smoke test
 

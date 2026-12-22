@@ -45,6 +45,18 @@ class ScpiTests(unittest.TestCase):
             self.assertEqual(instrument.handle("CHAN1:BASE:AMPL?"), ["1.000E+00"])
         self.assertEqual(frequencies, ["1.000E+06", "2.000E+06", "3.000E+06"])
 
+    def test_front_panel_status_uses_valid_amplitude_units(self) -> None:
+        instrument = Utg2062x(ip_address="172.24.128.21")
+        instrument.handle("CHAN1:AMPL:UNIT VRMS")
+        instrument.handle("CHAN1:BASE:AMPL 1")
+        status = instrument.status()
+        self.assertEqual(status["ip_address"], "172.24.128.21")
+        self.assertEqual(status["channels"]["1"]["amplitude_unit"], "VRMS")
+        self.assertAlmostEqual(status["channels"]["1"]["amplitude"], 1.0)
+        instrument.handle("CHAN1:AMPL:UNIT DBM")
+        instrument.handle("CHAN1:LOAD HIGHZ")
+        self.assertEqual(instrument.status()["channels"]["1"]["amplitude_unit"], "VPP")
+
 
 if __name__ == "__main__":
     unittest.main()

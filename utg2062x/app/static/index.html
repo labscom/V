@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UTG2062X virtual front panel</title>
+  <style>
+    :root { color-scheme: dark; font-family: Arial, sans-serif; background: #172129; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 20px; color: #e8eff1; }
+    .shell { max-width: 930px; margin: auto; padding: 15px 18px 22px; border-radius: 28px 28px 20px 20px; background: linear-gradient(135deg, #aeb7c4 0%, #edf0f4 11%, #d7dde4 87%, #9aa5b3 100%); box-shadow: inset 0 0 0 5px #c4ccd6, inset 0 0 0 7px #8d98a5, 0 5px 12px #000; }
+    .recess { background: linear-gradient(145deg, #20282e, #4c5962 3%, #f1f4f6 6%, #e1e5e8 94%, #a5afb8); border: 2px solid #97a1a9; border-radius: 11px; padding: 11px; }
+    .top { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(190px, .55fr); gap: 12px; }
+    .display-unit { background: linear-gradient(140deg, #090e11, #2f3b43 3%, #101518 7%, #252e34 94%, #050709); border-radius: 8px; padding: 10px 12px 14px; box-shadow: inset 0 0 0 1px #69757c, inset 0 0 20px #000; }
+    .brandbar { display: flex; justify-content: space-between; align-items: baseline; color: #ecf0f2; border-bottom: 2px solid #727e84; padding-bottom: 7px; }
+    .brand { color: #ee3c35; font-size: 22px; font-weight: bold; letter-spacing: -.05em; }
+    .model { color: #c9d2d7; font-size: 11px; letter-spacing: .03em; }
+    .screen { margin-top: 10px; min-height: 234px; background: #05090b; border: 3px solid #8b969c; border-radius: 5px; padding: 10px; font-family: Consolas, monospace; box-shadow: inset 0 0 0 1px #1a2730, inset 0 0 14px #000; }
+    .screenbar { display: flex; justify-content: space-between; border-bottom: 1px solid #aa3b37; padding-bottom: 6px; color: #f7f8f9; font-size: 11px; }
+    .channel { color: #ffd746; font-size: 17px; font-weight: bold; }
+    .online { color: #47ff7f; font-size: 11px; }
+    .offline { color: #ff9b87; font-size: 11px; }
+    .status { display: grid; grid-template-columns: 1.05fr .95fr; gap: 10px; margin-top: 10px; }
+    .metric { border-bottom: 1px solid #28343a; padding: 7px 0; color: #aebcc1; font-size: 11px; }
+    .metric b { display: block; margin-top: 2px; color: #eefbff; font-weight: normal; font-size: 15px; }
+    .wave { width: 100%; height: 86px; margin-top: 6px; border: 1px solid #27373d; }
+    .wave path { fill: none; stroke: #f0d33f; stroke-width: 2.5; }
+    .wave line { stroke: #2b3a3f; stroke-width: 1; }
+    .side { min-height: 300px; border-radius: 4px; background: linear-gradient(150deg, #eef2f5, #d7dfe6); border: 1px solid #a6b0b8; box-shadow: inset 0 0 0 1px #f7f9fb; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; }
+    .side span { color: #73808a; font-size: 11px; letter-spacing: .09em; }
+    .side pre { min-height: 150px; margin: 12px 0; padding: 8px; overflow: hidden; background: #05090b; color: #c9d4d8; font: 10px/1.5 Consolas, monospace; white-space: pre-wrap; }
+    .connect { color: #53616b; font: 10px Consolas, monospace; text-align: right; }
+    .connect b { color: #25333b; font-weight: normal; }
+    .outputs { display: flex; justify-content: flex-end; gap: 26px; padding: 15px 24px 3px; }
+    .output { display: grid; justify-items: center; gap: 5px; color: #35424b; font-size: 10px; letter-spacing: .05em; }
+    .bnc { width: 55px; height: 55px; border-radius: 50%; background: radial-gradient(circle, #fafafa 0 12%, #b9b9b6 13% 18%, #353d40 19% 29%, #cdd4d7 30% 39%, #1e2528 40% 48%, #e2e7e8 49% 66%, #747f85 67% 72%, #dbe0e2 73%); border: 3px solid #c3cbcf; box-shadow: 0 1px 2px #77848d; }
+    .output.active { color: #087836; font-weight: bold; }
+    .output.active .bnc { border-color: #37ff79; box-shadow: 0 0 0 4px #1ad85f, 0 0 13px 5px #41ff80, 0 1px 2px #77848d; }
+    .on-label { color: #09a847; font-size: 10px; font-weight: bold; }
+    @media (max-width: 620px) { body { padding: 8px; } .top { grid-template-columns: 1fr; } .side { min-height: 104px; } .side pre { min-height: 74px; } .outputs { justify-content: center; padding-left: 0; padding-right: 0; gap: 18px; } }
+  </style>
+</head>
+<body>
+  <main class="shell" aria-label="Read-only UTG2062X virtual front panel">
+    <div class="recess">
+      <div class="top">
+        <section class="display-unit">
+          <div class="brandbar"><span class="brand">UNI-T</span><span class="model">UTG2062X &middot; 60 MHz</span></div>
+          <div class="screen">
+            <div class="screenbar"><span><span class="channel">CH1</span> &middot; <span id="waveform">Sine</span></span><span id="connection" class="online">ONLINE &middot; OUTPUT ON</span></div>
+            <div class="status">
+              <div>
+                <div class="metric">FREQUENCY<b id="frequency">--</b></div>
+                <div class="metric">AMPLITUDE<b id="amplitude">--</b></div>
+                <div class="metric">LOAD<b id="load">--</b></div>
+              </div>
+              <div>
+                <svg class="wave" viewBox="0 0 180 86" role="img" aria-label="Current waveform"><line x1="0" y1="43" x2="180" y2="43"></line><path d="M0 43 C11 8,22 8,33 43 S55 78,66 43 S88 8,99 43 S121 78,132 43 S154 8,165 43 S176 78,180 43"></path></svg>
+                <div class="metric">MODE<b id="mode">--</b></div>
+              </div>
+            </div>
+          </div>
+        </section>
+        <aside class="side"><span>VIRTUAL FRONT PANEL</span><pre id="log" aria-live="polite">Waiting for emulator...</pre><div class="connect">LAN<br><b id="ip-address">--</b></div></aside>
+      </div>
+      <div class="outputs" aria-label="Output connector status">
+        <div class="output"><span class="bnc" aria-hidden="true"></span><span>SYNC</span></div>
+        <div id="ch1-output" class="output"><span class="bnc" aria-hidden="true"></span><span>CH1</span><span id="ch1-state"></span></div>
+        <div id="ch2-output" class="output"><span class="bnc" aria-hidden="true"></span><span>CH2</span><span id="ch2-state"></span></div>
+      </div>
+    </div>
+  </main>
+  <script>
+    const byId = (id) => document.getElementById(id);
+    const log = [];
+    const names = { SIN: 'Sine', SQU: 'Square', RAMP: 'Ramp', PULSE: 'Pulse', NOISE: 'Noise', ARB: 'Arbitrary' };
+    function number(value, digits = 6) { return Number(value).toLocaleString('en-US', { maximumFractionDigits: digits }); }
+    function frequency(hz) { return hz >= 1e6 ? `${number(hz / 1e6)} MHz` : hz >= 1e3 ? `${number(hz / 1e3)} kHz` : `${number(hz)} Hz`; }
+    function load(ohms) { return ohms >= 1e6 ? 'HighZ' : `${number(ohms, 3)} Ohm`; }
+    function addLog(line) { log.unshift(`${new Date().toLocaleTimeString()}  ${line}`); byId('log').textContent = log.slice(0, 9).join('\n'); }
+    function output(number, channel) {
+      const item = byId(`ch${number}-output`);
+      const label = byId(`ch${number}-state`);
+      item.classList.toggle('active', channel.output);
+      label.className = channel.output ? 'on-label' : '';
+      label.textContent = channel.output ? 'ON' : 'OFF';
+    }
+    function showOffline() {
+      const connection = byId('connection');
+      connection.textContent = 'OFFLINE';
+      connection.className = 'offline';
+      byId('log').textContent = 'Emulator offline\nWaiting for connection...';
+      byId('ch1-output').classList.remove('active');
+      byId('ch2-output').classList.remove('active');
+    }
+    async function refresh() {
+      try {
+        const response = await fetch('/api/status', { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        const ch1 = data.channels['1'];
+        byId('frequency').textContent = frequency(ch1.frequency_hz);
+        byId('amplitude').textContent = `${number(ch1.amplitude)} ${ch1.amplitude_unit === 'DBM' ? 'dBm' : ch1.amplitude_unit === 'VRMS' ? 'Vrms' : 'Vpp'}`;
+        byId('load').textContent = load(ch1.load_ohms);
+        byId('waveform').textContent = names[ch1.waveform] || ch1.waveform;
+        byId('mode').textContent = ch1.mode === 'SWE' ? 'Sweep' : ch1.mode;
+        byId('ip-address').textContent = data.ip_address;
+        const connection = byId('connection');
+        connection.textContent = `ONLINE · OUTPUT ${ch1.output ? 'ON' : 'OFF'}`;
+        connection.className = 'online';
+        output(1, ch1); output(2, data.channels['2']);
+        const signature = `${ch1.frequency_hz}|${ch1.amplitude}|${ch1.amplitude_unit}|${ch1.load_ohms}|${ch1.output}`;
+        if (signature !== refresh.signature) { addLog(`CH1 ${frequency(ch1.frequency_hz)}  ${number(ch1.amplitude)} ${ch1.amplitude_unit}`); refresh.signature = signature; }
+      } catch { showOffline(); }
+    }
+    refresh(); setInterval(refresh, 1000);
+  </script>
+</body>
+</html>

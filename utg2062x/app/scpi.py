@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 import ipaddress
 import math
 import re
+from typing import Any
 
 
 @dataclass
@@ -48,6 +49,40 @@ class Utg2062x:
         self.locked = False
         self.channels = {1: Channel(), 2: Channel()}
         self.errors.clear()
+
+    def status(self) -> dict[str, Any]:
+        """Return the live state needed by the read-only virtual front panel."""
+        return {
+            "model": "UTG2062X",
+            "ip_address": self.ip_address,
+            "channels": {
+                str(number): {
+                    "output": channel.output,
+                    "mode": channel.mode,
+                    "waveform": channel.function,
+                    "frequency_hz": channel.frequency_hz,
+                    "amplitude": self._status_amplitude(channel),
+                    "amplitude_unit": self._status_amplitude_unit(channel),
+                    "load_ohms": channel.load_ohms,
+                }
+                for number, channel in self.channels.items()
+            },
+        }
+
+    @staticmethod
+    def _status_amplitude_unit(channel: Channel) -> str:
+        """dBm is a 50 ohm-only front-panel representation."""
+        return "VPP" if channel.load_ohms >= 1_000_000.0 and channel.amplitude_unit == "DBM" else channel.amplitude_unit
+
+    @classmethod
+    def _status_amplitude(cls, channel: Channel) -> float:
+        unit = cls._status_amplitude_unit(channel)
+        if unit == "VPP":
+            return channel.amplitude_vpp
+        if unit == "VRMS":
+            return channel.amplitude_vpp / (2.0 * math.sqrt(2.0))
+        watts = (channel.amplitude_vpp / (2.0 * math.sqrt(2.0))) ** 2 / channel.load_ohms
+        return 10.0 * math.log10(watts / 0.001)
 
     def handle(self, message: str) -> list[str]:
         """Process one newline-delimited SCPI program message.
