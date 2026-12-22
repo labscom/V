@@ -51,6 +51,9 @@ def main() -> None:
     pre_parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_FILE)
     known_args, _ = pre_parser.parse_known_args()
     config = load_config(known_args.config)
+    configured_level = config.getfloat("level", fallback=None)
+    if configured_level is None:
+        configured_level = config.getfloat("level_vrms")
 
     parser = argparse.ArgumentParser(description="UTG2062X CW manual-step sweep")
     parser.add_argument("--config", type=Path, default=known_args.config)
@@ -61,15 +64,22 @@ def main() -> None:
     parser.add_argument("--stop-hz", type=float, default=config.getfloat("stop_hz"))
     parser.add_argument("--step-hz", type=float, default=config.getfloat("step_hz"))
     parser.add_argument("--dwell-s", type=float, default=config.getfloat("dwell_s"))
-    parser.add_argument("--level-vrms", type=float, default=config.getfloat("level_vrms"))
+    parser.add_argument("--level", type=float, default=configured_level, help="constant output level in --level-unit")
+    parser.add_argument("--level-unit", type=str.upper, choices=("VPP", "VRMS", "DBM"), default=config.get("level_unit", fallback="VRMS").upper())
+    parser.add_argument("--level-vrms", type=float, help="deprecated alias for --level with --level-unit VRMS")
     parser.add_argument("--leave-output-on", action="store_true", default=config.getboolean("leave_output_on"))
     parser.add_argument("--visa-library", type=Path, default=DEFAULT_NI_VISA_LIBRARY)
     args = parser.parse_args()
 
     if args.dwell_s < 0:
         parser.error("--dwell-s must be non-negative")
-    if args.level_vrms <= 0:
-        parser.error("--level-vrms must be positive")
+    if args.level_vrms is not None:
+        args.level = args.level_vrms
+        args.level_unit = "VRMS"
+    if args.level_unit in {"VPP", "VRMS"} and args.level <= 0:
+        parser.error("--level must be positive for VPP and VRMS")
+    if args.level_unit == "DBM" and not math.isclose(args.load, 50.0):
+        parser.error("dBm is available only with a 50 Ohm load; use VPP or VRMS with highz")
     if not args.visa_library.is_file():
         parser.error(f"NI-VISA library not found: {args.visa_library}")
 
@@ -84,9 +94,9 @@ def main() -> None:
         print(f"Configuration: {args.config}")
         instrument.write(f"{channel}:OUTP OFF")
         instrument.write(f"{channel}:LOAD {args.load:g}")
-        instrument.write(f"{channel}:AMPL:UNIT VRMS")
+        instrument.write(f"{channel}:AMPL:UNIT {args.level_unit}")
         instrument.write(f"{channel}:BASE:WAV SIN")
-        instrument.write(f"{channel}:BASE:AMPL {args.level_vrms:g}")
+        instrument.write(f"{channel}:BASE:AMPL {args.level:g}")
         instrument.write(f"{channel}:SWE:TYPE STEP")
         instrument.write(f"{channel}:SWE:FREQ:STAR {args.start_hz:g}")
         instrument.write(f"{channel}:SWE:FREQ:STOP {args.stop_hz:g}")
@@ -96,13 +106,13 @@ def main() -> None:
         instrument.write(f"{channel}:OUTP ON")
 
         print(f"Resource: {resource_name}")
-        print(f"Load: {args.load:g} ohm | Level: {args.level_vrms:g} Vrms | Dwell: {args.dwell_s:g} s")
-        print("frequency_hz,level_vrms")
+        print(f"Load: {args.load:g} ohm | Level: {args.level:g} {args.level_unit} | Dwell: {args.dwell_s:g} s")
+        print(f"frequency_hz,level_{args.level_unit.lower()}")
         for _ in points:
             instrument.write(f"{channel}:SWE:TRIG")
             frequency_hz = float(instrument.query(f"{channel}:BASE:FREQ?"))
-            level_vrms = float(instrument.query(f"{channel}:BASE:AMPL?"))
-            print(f"{frequency_hz:.6f},{level_vrms:.6f}", flush=True)
+            level = float(instrument.query(f"{channel}:BASE:AMPL?"))
+            print(f"{frequency_hz:.6f},{level:.6f}", flush=True)
             time.sleep(args.dwell_s)
     finally:
         if instrument is not None:

@@ -60,14 +60,14 @@ python -m unittest discover -s tests -v
 
 ## CW step-sweep test
 
-Edit [cw_step_sweep_test.conf](tools/cw_step_sweep_test.conf) to set the usual sweep parameters. This tool sets a sine CW signal at a constant Vrms level, manually advances the UTG step sweep, and prints CSV `frequency_hz,level_vrms` rows as the test runs:
+Edit [cw_step_sweep_test.conf](tools/cw_step_sweep_test.conf) to set the usual sweep parameters. Set `level` and `level_unit` to a constant `VPP`, `VRMS`, or (with a 50 Ohm load only) `DBM` level. The tool manually advances the UTG step sweep and prints CSV frequency/level rows as it runs:
 
 ```powershell
 .\.venv\Scripts\python.exe .\tools\cw_step_sweep_test.py `
   --config .\tools\cw_step_sweep_test.conf
 ```
 
-Use command-line options such as `--level-vrms 0.5` to override a configuration value for one run. Set `load = highz` to simulate the instrument's 1 Mohm high-impedance setting.
+Use command-line options such as `--level 0.5 --level-unit VPP` to override a configuration value for one run. `--level-vrms` remains available as a compatibility alias. Set `load = highz` to simulate the instrument's 1 Mohm high-impedance setting; with HighZ, select only `VPP` or `VRMS`.
 
 ## Project layout
 
