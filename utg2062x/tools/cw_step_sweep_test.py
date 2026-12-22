@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import configparser
 import math
 import time
 from pathlib import Path
@@ -11,6 +12,7 @@ import pyvisa
 
 
 DEFAULT_NI_VISA_LIBRARY = Path(r"C:\Windows\System32\nivisa64.dll")
+DEFAULT_CONFIG_FILE = Path(__file__).with_suffix(".conf")
 
 
 def parse_load(value: str) -> float:
@@ -34,17 +36,33 @@ def frequencies(start_hz: float, stop_hz: float, step_hz: float) -> list[float]:
     return values
 
 
+def load_config(path: Path) -> configparser.SectionProxy:
+    parser = configparser.ConfigParser()
+    if not path.is_file():
+        raise SystemExit(f"Sweep configuration file not found: {path}")
+    parser.read(path, encoding="utf-8")
+    if "sweep" not in parser:
+        raise SystemExit(f"Missing [sweep] section in: {path}")
+    return parser["sweep"]
+
+
 def main() -> None:
+    pre_parser = argparse.ArgumentParser(add_help=False)
+    pre_parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_FILE)
+    known_args, _ = pre_parser.parse_known_args()
+    config = load_config(known_args.config)
+
     parser = argparse.ArgumentParser(description="UTG2062X CW manual-step sweep")
-    parser.add_argument("--host", default="172.24.128.21")
-    parser.add_argument("--channel", type=int, choices=(1, 2), default=1)
-    parser.add_argument("--load", type=parse_load, default=50.0, help="ohms or highz (default: 50)")
-    parser.add_argument("--start-hz", type=float, required=True)
-    parser.add_argument("--stop-hz", type=float, required=True)
-    parser.add_argument("--step-hz", type=float, required=True)
-    parser.add_argument("--dwell-s", type=float, required=True)
-    parser.add_argument("--level-vrms", type=float, required=True)
-    parser.add_argument("--leave-output-on", action="store_true")
+    parser.add_argument("--config", type=Path, default=known_args.config)
+    parser.add_argument("--host", default=config.get("host"))
+    parser.add_argument("--channel", type=int, choices=(1, 2), default=config.getint("channel"))
+    parser.add_argument("--load", type=parse_load, default=parse_load(config.get("load")), help="ohms or highz")
+    parser.add_argument("--start-hz", type=float, default=config.getfloat("start_hz"))
+    parser.add_argument("--stop-hz", type=float, default=config.getfloat("stop_hz"))
+    parser.add_argument("--step-hz", type=float, default=config.getfloat("step_hz"))
+    parser.add_argument("--dwell-s", type=float, default=config.getfloat("dwell_s"))
+    parser.add_argument("--level-vrms", type=float, default=config.getfloat("level_vrms"))
+    parser.add_argument("--leave-output-on", action="store_true", default=config.getboolean("leave_output_on"))
     parser.add_argument("--visa-library", type=Path, default=DEFAULT_NI_VISA_LIBRARY)
     args = parser.parse_args()
 
@@ -63,6 +81,7 @@ def main() -> None:
     try:
         instrument = rm.open_resource(resource_name)
         instrument.timeout = 5_000
+        print(f"Configuration: {args.config}")
         instrument.write(f"{channel}:OUTP OFF")
         instrument.write(f"{channel}:LOAD {args.load:g}")
         instrument.write(f"{channel}:AMPL:UNIT VRMS")
